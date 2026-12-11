@@ -4,7 +4,7 @@ x-readest-profile: &readest-profile
 services:
   client:
     <<: *readest-profile
-    image: ghcr.io/readest/readest:0.12.20
+    image: ghcr.io/readest/readest:0.12.26
     container_name: readest
     env_file: ./data/.env
     environment:
@@ -16,8 +16,8 @@ services:
     depends_on:
       kong:
         condition: service_started
-      minio:
-        condition: service_started
+      minio-setup:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
     restart: unless-stopped
@@ -41,8 +41,6 @@ services:
       - ./readest/docker/volumes/db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
       - ./readest/docker/volumes/db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:ro
       - ./readest/docker/volumes/db/init/schema.sql:/docker-entrypoint-initdb.d/init-scripts/100-schema.sql:ro
-      - ./readest/docker/volumes/db/migrations:/readest-migrations:ro
-      - ./readest/docker/volumes/db/apply-migrations.sh:/docker-entrypoint-initdb.d/zz-readest-migrations.sh:ro
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U supabase_admin -h localhost -d postgres"]
@@ -51,6 +49,8 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # Migration 034 needs auth.users.email_confirmed_at, which GoTrue adds
+  # during startup. Run here for both fresh databases and upgrades.
   migrate:
     <<: *readest-profile
     image: supabase/postgres:15.8.1.085
@@ -69,7 +69,7 @@ services:
       - ./readest/docker/volumes/db/migrations:/readest-migrations:ro
       - ./readest/docker/volumes/db/apply-migrations.sh:/migrate/apply-migrations.sh:ro
     depends_on:
-      db:
+      auth:
         condition: service_healthy
     restart: "no"
 
@@ -105,8 +105,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9999/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     restart: unless-stopped
 
   rest:
