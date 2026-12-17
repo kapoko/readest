@@ -2,7 +2,7 @@
 
 This module runs a self-hosted Readest backend for shared reader settings and books. Generate production configuration with `READEST_PUBLIC_URL=https://<reader-host> READEST_S3_PUBLIC_URL=https://<storage-host> ./init.sh`.
 
-The `readest` submodule and client image track the same stable release. The [upstream v0.12.26 Compose file](https://github.com/readest/readest/blob/v0.12.26/docker/compose.yaml) uses the same PostgreSQL, Kong, GoTrue, and PostgREST image versions as v0.12.20. This stack keeps PGSTY Silo for both the object store and the bucket setup job because the upstream MinIO images are unavailable.
+The `readest` submodule and base client image track the same stable release. The client image is built locally on top of v0.12.26 to fix a bundled Node stream import that hangs KOReader Sync and other outbound proxies. When a newer upstream image passes the `/api/kosync` auth check, switch `client` back to the official `image:` and remove `docker/client/`. The [upstream v0.12.26 Compose file](https://github.com/readest/readest/blob/v0.12.26/docker/compose.yaml) uses the same PostgreSQL, Kong, GoTrue, and PostgREST image versions as v0.12.20. This stack keeps PGSTY Silo for both the object store and the bucket setup job because the upstream MinIO images are unavailable.
 
 ## Upgrade an existing deployment to v0.12.26
 
@@ -11,8 +11,8 @@ The `readest` submodule and client image track the same stable release. The [ups
 3. Pull and start the updated stack:
 
    ```sh
-   docker compose --profile readest pull
-   docker compose --profile readest up -d --wait
+   docker compose --profile readest pull --ignore-buildable
+   docker compose --profile readest up -d --build --wait
    docker compose --profile readest logs migrate
    ```
 
